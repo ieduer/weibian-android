@@ -507,12 +507,12 @@ private fun LoginDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("登录") },
+        title = { Text("账号密码登录") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
-                    "使用希悦（Seiue）账号登录。账号体系由 my.bdfz.net 统一管理，" +
-                        "本应用不保存你的密码。",
+                    "供已有账号的同学使用（希悦账号与密码）；还没有账号请用论坛账号登录。" +
+                        "账号体系由 my.bdfz.net 统一管理，本应用不保存你的密码。",
                     fontSize = 12.sp,
                     lineHeight = 19.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
