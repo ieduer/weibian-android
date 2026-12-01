@@ -1,8 +1,14 @@
 package net.bdfz.weibian.ui
 
 import android.app.Application
+import android.net.Uri
+import net.bdfz.weibian.BuildConfig
+import net.bdfz.weibian.data.NotebookExportDocument
+import net.bdfz.weibian.data.NotebookExportSource
+import net.bdfz.weibian.data.buildNotebookExport
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -13,7 +19,11 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import net.bdfz.weibian.auth.CallbackOutcome
+import net.bdfz.weibian.auth.ForumSignInCoordinator
 import net.bdfz.weibian.content.ContentBundle
 import net.bdfz.weibian.content.ContentStore
 import net.bdfz.weibian.data.ChapterProgressEntity
@@ -30,8 +40,12 @@ import net.bdfz.weibian.domain.LearningEngine
 import net.bdfz.weibian.domain.LearningTask
 import net.bdfz.weibian.domain.Merit
 import net.bdfz.weibian.domain.OverallProgress
+import net.bdfz.weibian.domain.gaokaoFeedbackPrompt
+import net.bdfz.weibian.domain.gaokaoFeedbackScore
 import net.bdfz.weibian.network.ApiClient
 import net.bdfz.weibian.network.ApiException
+import net.bdfz.weibian.network.FORUM_SIGN_IN_FAILED
+import net.bdfz.weibian.network.ForumSignInExchange
 import net.bdfz.weibian.network.RankingSnapshot
 import net.bdfz.weibian.security.AppSession
 import net.bdfz.weibian.security.SecureSessionStore
@@ -149,6 +163,8 @@ data class UiState(
     val sessionValidation: SessionValidationState = SessionValidationState.GUEST,
     val loginError: String? = null,
     val loginBusy: Boolean = false,
+    val forumSignInBusy: Boolean = false,
+    val forumSignInNotice: String? = null,
     val mistakes: List<TaskAttemptEntity> = emptyList(),
     val favorites: List<ChapterProgressEntity> = emptyList(),
     val notes: List<ChapterProgressEntity> = emptyList(),
@@ -169,6 +185,9 @@ data class UiState(
     val feedbackQueued: Boolean = false,
     val feedbackLastReceiptId: String? = null,
     val feedbackLastNotificationSent: Boolean? = null,
+    val notebookExport: NotebookExportDocument? = null,
+    val notebookExportBusy: Boolean = false,
+    val notebookExportMessage: String? = null,
     val legacyImportPending: Boolean = false,
     val legacyImportBusy: Boolean = false,
     val legacyImportError: String? = null,
@@ -188,6 +207,8 @@ internal fun UiState.afterAccountSwitch(
     sessionValidation = validationState,
     loginBusy = false,
     loginError = null,
+    forumSignInBusy = false,
+    forumSignInNotice = null,
     progress = emptyMap(),
     mastery = emptyMap(),
     overall = OverallProgress(0, 0, 0, 0, 0, 0, 0, 0),
@@ -210,6 +231,9 @@ internal fun UiState.afterAccountSwitch(
     feedbackQueued = false,
     feedbackLastReceiptId = null,
     feedbackLastNotificationSent = null,
+    notebookExport = null,
+    notebookExportBusy = false,
+    notebookExportMessage = null,
     legacyImportBusy = false,
     legacyImportError = null,
     newAchievements = emptyList(),
@@ -234,6 +258,27 @@ internal fun UiState.completeRankingsRefresh(
 
 internal fun UiState.failRankingsRefresh(message: String): UiState =
     copy(rankingsBusy = false, rankingsError = message)
+
+internal const val FORUM_SIGN_IN_TIMED_OUT_NOTICE = "这次登录已超时，请再试一次。"
+internal const val FORUM_SIGN_IN_CANCELLED_NOTICE = "已取消登录。"
+internal const val FORUM_SIGN_IN_CANNOT_START_NOTICE = "暂时无法开始登录，请稍后再试。"
+internal const val FORUM_SIGN_IN_NO_BROWSER_NOTICE = "找不到可用的浏览器，请先安装或启用浏览器。"
+
+/**
+ * 浏览器回跳没有走到换取会话那一步时，账号卡片上显示什么。
+ * 返回 null 表示什么都不说：链接不属于本机待完成的那次登录，或者它带着可用的一次性代码。
+ */
+internal fun forumSignInCallbackNotice(outcome: CallbackOutcome): String? = when (outcome) {
+    CallbackOutcome.Ignored -> null
+    CallbackOutcome.Expired -> FORUM_SIGN_IN_TIMED_OUT_NOTICE
+    CallbackOutcome.Cancelled -> FORUM_SIGN_IN_CANCELLED_NOTICE
+    CallbackOutcome.Failed -> FORUM_SIGN_IN_FAILED
+    is CallbackOutcome.Authorized -> null
+}
+
+/** 换取会话失败时异常里已是写给账号卡片的措辞；其余意外一律用最平常的那句。 */
+internal fun forumSignInFailureNotice(error: Throwable): String =
+    (error as? ApiException)?.message ?: FORUM_SIGN_IN_FAILED
 
 internal const val PENDING_RANKING_NOTICE =
     "作答尚待服务端核验，榜单可能未包含本次作答。"
@@ -325,9 +370,13 @@ class WeibianViewModel(app: Application) : AndroidViewModel(app) {
         initialOwnerBinding = initialOwnerBinding,
     )
     private val api = ApiClient()
+    private val forumSignIn = ForumSignInCoordinator(sessionStore, BuildConfig.USER_CENTER_URL)
+    private val forumSignInExchange = ForumSignInExchange()
+    private val forumSignInSteps = Mutex()
     private val feedbackRepository = FeedbackRepository(app)
     private val updateManager = AppUpdateManager(app)
     private val accountGeneration = AccountGenerationGuard(initialOwnerBinding)
+    private var notebookExportToken: AccountGenerationToken? = null
     private var rankingRefreshQueue = RankingRefreshQueue()
     private val contentRefreshGate = SingleFlightGate()
 
@@ -658,34 +707,17 @@ class WeibianViewModel(app: Application) : AndroidViewModel(app) {
             )
             awardAchievements(ownerToken)
 
-            val reference = question.answer.ifBlank { item.referenceAnswer.ifBlank { item.modelAnswer } }
-            val prompt = buildString {
-                appendLine("你是北京高考语文阅卷老师，正在批改《论语》经典阅读题。")
-                appendLine("请按以下结构给出批改，使用简体中文，纯文本输出，不要使用 Markdown 记号：")
-                appendLine("1. 得分（给出 X/${question.score ?: 6} 分）")
-                appendLine("2. 踩中的得分点")
-                appendLine("3. 遗漏的知识点")
-                appendLine("4. 表达质量与改进建议")
-                appendLine()
-                appendLine("【材料】")
-                appendLine(item.material.take(1500))
-                appendLine()
-                appendLine("【题目】${question.prompt}")
-                if (reference.isNotBlank()) {
-                    appendLine("【参考答案】${reference.take(1200)}")
-                }
-                appendLine("【学生作答】$answer")
-            }
+            val prompt = gaokaoFeedbackPrompt(item, question, answer)
             val feedback = withContext(Dispatchers.IO) {
                 runCatching { api.ask(prompt, taskType = "grading") }
                     .getOrElse { "批改暂不可用：${it.message ?: "网络异常"}。你的作答已保存，可稍后再试。" }
             }
-            val score = Regex("(\\d+)\\s*/\\s*(\\d+)").find(feedback)?.groupValues?.get(1)?.toIntOrNull()
+            val score = gaokaoFeedbackScore(feedback, question.feedbackMaxScore)
             repository.gradeGaokaoAttempt(
                 ownerToken.ownerBinding,
                 attemptId,
                 score,
-                question.score,
+                question.feedbackMaxScore,
                 feedback,
             )
         }
@@ -806,7 +838,7 @@ class WeibianViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun login(username: String, password: String) = viewModelScope.launch {
-        if (_state.value.loginBusy) return@launch
+        if (_state.value.loginBusy || _state.value.forumSignInBusy) return@launch
         if (username.isBlank() || password.isBlank()) {
             _state.value = _state.value.copy(loginError = "请填写希悦账号与密码。")
             return@launch
@@ -816,12 +848,7 @@ class WeibianViewModel(app: Application) : AndroidViewModel(app) {
         val result = withContext(Dispatchers.IO) { runCatching { api.login(username, password) } }
         if (!accountGeneration.isCurrent(requestToken)) return@launch
         result.fold(
-            onSuccess = { session ->
-                sessionStore.write(session)
-                activateAccount(session, "已登录 ${session.displayName}")
-                FeedbackSyncWorker.scheduleNow(getApplication())
-                syncNow()
-            },
+            onSuccess = { session -> completeSignIn(session) },
             onFailure = { error ->
                 // 不自动重试：用户中心对反复失败会临时锁定账号。
                 _state.value = _state.value.copy(
@@ -831,6 +858,110 @@ class WeibianViewModel(app: Application) : AndroidViewModel(app) {
             },
         )
     }
+
+    /** 密码登录与论坛登录成功后走同一段：存会话、切换本机分区、补发反馈、同步。 */
+    private fun completeSignIn(session: AppSession) {
+        sessionStore.write(session)
+        activateAccount(session, "已登录 ${session.displayName}")
+        FeedbackSyncWorker.scheduleNow(getApplication())
+        syncNow()
+        // 已有账号登录后，仍挂着的浏览器登录尝试不得再完成。
+        viewModelScope.launch {
+            forumSignInStep { runCatching { forumSignIn.cancel() } }
+        }
+    }
+
+    // ---- 论坛账号登录（系统浏览器往返）----
+
+    /**
+     * 开始一次浏览器登录：先把全新的待完成尝试加密落盘，再返回要打开的地址；
+     * 此刻不能开始时返回 null。
+     */
+    suspend fun beginForumSignIn(): String? {
+        val current = _state.value
+        if (current.loginBusy || current.forumSignInBusy || current.session != null) return null
+        _state.value = current.copy(forumSignInBusy = true, forumSignInNotice = null)
+        return try {
+            forumSignInStep { forumSignIn.begin() }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            _state.value = _state.value.copy(forumSignInNotice = FORUM_SIGN_IN_CANNOT_START_NOTICE)
+            null
+        } finally {
+            _state.value = _state.value.copy(forumSignInBusy = false)
+        }
+    }
+
+    fun onForumSignInBrowserUnavailable() {
+        viewModelScope.launch {
+            forumSignInStep { runCatching { forumSignIn.cancel() } }
+            _state.value = _state.value.copy(forumSignInNotice = FORUM_SIGN_IN_NO_BROWSER_NOTICE)
+        }
+    }
+
+    /** 每次回到前台调用：没人回来完成的尝试过了时限就不再留在本机。 */
+    fun dropExpiredForumSignIn() {
+        viewModelScope.launch {
+            forumSignInStep { runCatching { forumSignIn.dropExpired() } }
+        }
+    }
+
+    /**
+     * 浏览器回跳的链接交到这里。不属于本机待完成尝试的链接不改变任何状态、
+     * 不显示任何提示，也不会向服务器发出请求。
+     */
+    fun handleForumSignInCallback(callbackUri: String?) {
+        viewModelScope.launch {
+            val outcome = forumSignInStep {
+                runCatching { forumSignIn.claim(callbackUri) }
+                    .getOrDefault(CallbackOutcome.Ignored)
+            }
+            if (outcome is CallbackOutcome.Authorized) {
+                finishForumSignIn(outcome)
+            } else {
+                forumSignInCallbackNotice(outcome)?.let { notice ->
+                    _state.value = _state.value.copy(forumSignInNotice = notice)
+                }
+            }
+        }
+    }
+
+    private suspend fun finishForumSignIn(authorized: CallbackOutcome.Authorized) {
+        // 尝试只可能在未登录时开始；其间若已有账号登录，本机仍归那个账号，这个代码不再使用。
+        if (_state.value.session != null) return
+        val requestToken = accountGeneration.snapshot()
+        _state.value = _state.value.copy(forumSignInBusy = true, forumSignInNotice = null)
+        // 待完成尝试此时已被清除，所以这个一次性代码至多发送一次，失败也不重试。
+        val result = withContext(Dispatchers.IO) {
+            runCatching {
+                forumSignInExchange.signIn(
+                    code = authorized.code,
+                    codeVerifier = authorized.codeVerifier,
+                    confirmSession = api::validateSession,
+                )
+            }
+        }
+        // 其间发生过账号切换的话，登录状态已随切换重置，这里不再覆盖。
+        if (!accountGeneration.isCurrent(requestToken)) return
+        result.fold(
+            onSuccess = { session -> completeSignIn(session) },
+            onFailure = { error ->
+                _state.value = _state.value.copy(
+                    forumSignInBusy = false,
+                    forumSignInNotice = forumSignInFailureNotice(error),
+                )
+            },
+        )
+    }
+
+    /**
+     * 待完成尝试的读写要用 Keystore 并同步落盘，所以离开主线程执行。
+     * Mutex 是公平锁，各步骤按发起顺序执行：同一次回到前台时，回跳先被认领，
+     * 随后才轮到过期清理，超时的那次登录因此仍能得到提示。
+     */
+    private suspend fun <T> forumSignInStep(block: () -> T): T =
+        forumSignInSteps.withLock { withContext(Dispatchers.IO) { block() } }
 
     fun logout() {
         val session = _state.value.session
@@ -1157,6 +1288,7 @@ class WeibianViewModel(app: Application) : AndroidViewModel(app) {
     ) {
         val owner = ownerBindingFor(session)
         accountGeneration.switchTo(owner)
+        notebookExportToken = null
         rankingRefreshQueue = RankingRefreshQueue()
         repository.switchOwner(owner)
         unlockedIds = emptySet()
@@ -1164,6 +1296,81 @@ class WeibianViewModel(app: Application) : AndroidViewModel(app) {
         _state.value = _state.value
             .afterAccountSwitch(session, validationState)
             .copy(message = message)
+    }
+
+    fun prepareNotebookExport(source: NotebookExportSource) = viewModelScope.launch {
+        if (_state.value.notebookExportBusy) return@launch
+        val token = accountGeneration.snapshot()
+        notebookExportToken = null
+        _state.value = _state.value.copy(
+            notebookExport = null, notebookExportBusy = true, notebookExportMessage = null,
+        )
+        try {
+            val document = withContext(Dispatchers.IO) {
+                val (owner, rows) = repository.notebookExportRows(source, token.ownerBinding)
+                buildNotebookExport(source, owner, rows, "weibian-${BuildConfig.VERSION_NAME}")
+            }
+            if (!accountGeneration.isCurrent(token)) return@launch
+            notebookExportToken = token
+            _state.value = _state.value.copy(
+                notebookExport = document, notebookExportMessage = "已读取本机副本，尚未保存文件或上传。",
+            )
+        } catch (error: Exception) {
+            if (accountGeneration.isCurrent(token)) _state.value = _state.value.copy(
+                notebookExportMessage = when (error.message) {
+                    "export_empty" -> "这一分区没有收藏或笔记。原有学习记录保持不变。"
+                    "export_too_large" -> "原件超过安全容量，未截断或导出。请保留本机资料。"
+                    "export_account_required" -> "请先登录，或选择本机游客资料。"
+                    else -> "无法完整核对这一分区，未导出。原有资料保持不变。"
+                },
+            )
+        } finally {
+            if (accountGeneration.isCurrent(token)) _state.value = _state.value.copy(notebookExportBusy = false)
+        }
+    }
+
+    fun saveNotebookExport(documentId: String, uri: Uri) = viewModelScope.launch {
+        val document = _state.value.notebookExport ?: return@launch
+        val token = notebookExportToken ?: return@launch
+        if (_state.value.notebookExportBusy || document.id != documentId ||
+            !accountGeneration.isCurrent(token)) return@launch
+        _state.value = _state.value.copy(notebookExportBusy = true, notebookExportMessage = "正在保存并读回核对…")
+        try {
+            withContext(Dispatchers.IO) {
+                check(accountGeneration.isCurrent(token)) { "export_owner_changed" }
+                val bytes = document.raw.toByteArray(Charsets.UTF_8)
+                val resolver = getApplication<Application>().contentResolver
+                check(uri.scheme == "content") { "export_invalid_destination" }
+                // Exactly one user-selected document write; uncertain writes are never replayed.
+                checkNotNull(resolver.openOutputStream(uri, "wt")).use { output ->
+                    check(accountGeneration.isCurrent(token)) { "export_owner_changed" }
+                    output.write(bytes)
+                }
+                checkNotNull(resolver.openInputStream(uri)).use { input ->
+                    var offset = 0
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        check(count > 0 && offset + count <= bytes.size) { "export_readback_failed" }
+                        for (index in 0 until count) check(buffer[index] == bytes[offset + index]) {
+                            "export_readback_failed"
+                        }
+                        offset += count
+                    }
+                    check(offset == bytes.size) { "export_readback_failed" }
+                }
+            }
+            if (accountGeneration.isCurrent(token)) _state.value = _state.value.copy(
+                notebookExportMessage = "文件已保存并完整读回核对。可在合并站典藏中选择此文件；本机原件仍保留。",
+            )
+        } catch (_: Exception) {
+            if (accountGeneration.isCurrent(token)) _state.value = _state.value.copy(
+                notebookExportMessage = "文件保存或读回未能确认，已停止。请检查所选文件；本机原件保持不变。",
+            )
+        } finally {
+            if (accountGeneration.isCurrent(token)) _state.value = _state.value.copy(notebookExportBusy = false)
+        }
     }
 
     fun setRankingScope(scope: RankingScope) {

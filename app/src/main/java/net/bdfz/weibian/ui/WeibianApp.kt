@@ -82,7 +82,11 @@ internal val primaryTabs = listOf(
 )
 
 @Composable
-fun WeibianApp(viewModel: WeibianViewModel = viewModel()) {
+fun WeibianApp(
+    viewModel: WeibianViewModel = viewModel(),
+    // 打开系统浏览器要由 Activity 来做，界面只负责把这次点击交出去。
+    onForumSignIn: () -> Unit,
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val challenge by viewModel.challenge.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
@@ -199,6 +203,7 @@ fun WeibianApp(viewModel: WeibianViewModel = viewModel()) {
                     is Route.Profile -> ProfileScreen(
                         state = state,
                         viewModel = viewModel,
+                        onForumSignIn = onForumSignIn,
                         onOpenChapter = { push(Route.Chapter(it)) },
                         onReviewMistakes = {
                             viewModel.startMistakeReview()

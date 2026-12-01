@@ -1,3 +1,6 @@
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.testing.Test
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -25,8 +28,8 @@ android {
         applicationId = "net.bdfz.weibian.direct"
         minSdk = 23
         targetSdk = 37
-        versionCode = 5
-        versionName = "1.1.3"
+        versionCode = 8
+        versionName = "1.2.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
@@ -107,6 +110,8 @@ dependencies {
 
     implementation("androidx.core:core-ktx:1.19.0")
     implementation("androidx.activity:activity-compose:1.13.0")
+    // 论坛登录在系统浏览器（Custom Tab）里完成；不是 WebView，App 读不到页面与 Cookie。
+    implementation("androidx.browser:browser:1.10.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.0")
     implementation("androidx.lifecycle:lifecycle-process:2.11.0")
@@ -137,4 +142,12 @@ dependencies {
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
     arg("room.generateKotlin", "true")
+}
+
+// ContentBundleTest reads these assets directly; include them in the test cache key.
+tasks.withType<Test>().configureEach {
+    inputs.files(
+        layout.projectDirectory.file("src/main/assets/content.json"),
+        layout.projectDirectory.file("src/main/assets/content-manifest.json"),
+    ).withPropertyName("bundledLearningContent").withPathSensitivity(PathSensitivity.RELATIVE)
 }

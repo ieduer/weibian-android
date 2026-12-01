@@ -67,6 +67,11 @@
   与 scoped fatal/ANR。平板效果在同机保存基线后，以可逆 expanded
   smallest-width、200% 字级、横竖屏和多窗口验收，最后恢复并读回
   size/density/font/rotation/proxy/keep-awake。第二台手机与模拟器只作补充。
+- **owner 2026-12-01 指示（原话：「手機app改完不驗收，都直接發布」）**：上一条的实体手机
+  验收不再是发布闸门。候选包通过自动检查（两个渠道的单元测试与 lint、release guard、
+  签名与包名核对）并走完登记的发布事务即可发布；发布记录必须如实列出未在手机上验证的
+  项目，不得写成已验；不要为发布请 owner 在手机上操作。v1.2.2 即按此发布，
+  见 `docs/releases/v1.2.2.md`。
 - 当前选定门机为 IN2020；它已完成 code4 原位升级验收、sw753dp／
   200% font expanded-layout、同机 disposable-user clean profile，并恢复
   基线；本机 env canonical 账号的登录／同步／登出／重启读回也已通过，

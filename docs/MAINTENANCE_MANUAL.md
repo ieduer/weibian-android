@@ -282,6 +282,19 @@ v1 → v2 迁移把旧版未分区记录放入 `legacy-local-v1`，不会自动�
 一方适配器，并通过单次真实账号读写金丝雀。User Center 提供独立 App
 handoff 后必须迁移；不得复用 Companion client 或退回 WebView 主界面。
 
+**2026-12-01 补记（源码已实现，尚未发布，未做实体手机验收）**：User Center 已提供
+独立 client `weibian-android` 的浏览器 handoff。源码中账号卡片的主入口改为
+「用论坛账号登录」：Custom Tab 打开
+`/api/native/app/authorize`，经 App Link
+`https://my.bdfz.net/native/weibian/callback` 回到 App，再向
+`/api/session/native-exchange` 用一次性代码（90 秒、单次）换取会话，之后与密码登录
+走同一段 `/api/me` 确认、加密存储与同步。上面的密码路径保留为次入口，供已有账号的
+同学使用；2026-12-01 起 User Center 不再因第一次希悦密码登录而建立账号。
+待完成的登录尝试与会话存在同一个加密偏好文件里，十分钟过期，不进备份。
+随该变更发布的版本须在选定门机上补做：App Link 已验证（Android 12 及以上可用 `pm get-app-links`）、
+浏览器往返登录、进程被回收后的冷启回跳、取消与超时提示、无 Custom Tab 时的回落，
+以及密码登录回归。契约与条件见 ADR 的同日补记。
+
 进度读取使用 `GET /api/progress?site=weibian`，写入请求体使用
 `siteKey=weibian`。两者字段不同是当前共享契约；写成 `site` 会 400。
 
@@ -618,6 +631,10 @@ User Center v242 已 live；v240 是 exact feedback rollback。
 |---|---|
 | “登录成功，但服务器没有返回会话” | User Center 未下发 `bdfz_uc_session`；查 `/api/version` 和 incident runbook |
 | “注册入口已关闭” | 当前预期：服务端 `registration-disabled`；不要在 App 新建用户表 |
+| 新同学用希悦密码登录不成功 | 预期：2026-12-01 起第一次希悦密码登录不再建立账号；请改用「用论坛账号登录」 |
+| 点「用论坛账号登录」后浏览器完成了却没回到 App | App Link 未验证时系统不会把回跳交给 App（Android 12 及以上直接留在浏览器）：核对 `https://my.bdfz.net/.well-known/assetlinks.json` 的包名与签名证书，以及设备上 `pm get-app-links net.bdfz.weibian.direct`（Android 12 及以上）；debug 包签名不同，不会通过验证 |
+| “这次登录已超时／已失效，请再试一次” | 预期：本机尝试十分钟过期；一次性代码 90 秒、只能用一次，App 不重试。再点一次即可 |
+| “找不到可用的浏览器” | 设备没有能打开网页的应用；安装或启用浏览器后重试 |
 | 反复登录失败 | 停止重试，避免锁定；核对账号规范化和 User Center 状态 |
 | 重装后需重登 | 预期：Keystore session 不跨设备恢复 |
 | 登录后进度未回 | 手动同步；核对 GET `?site=weibian` 与 PUT `body.siteKey=weibian` |
@@ -730,7 +747,8 @@ version 恢复与 health／manifest 读回。
 |---|---|---|
 | 历史设备风险（非 release blocker） | LE2120 final code4 矩阵与 Proxy=None 未确认 | owner 已叫停且新单机政策不要求触碰该机；保留既有登录/榜单/反馈证据，只有未来另选 LE2120 为门机时才须重新授权并先恢复基线 |
 | Shared-hub debt（非 App lifecycle 硬门） | User Center clean source 未对账 | 将已 live 的单一 registry object 归并到经审 clean Git source；在此之前禁止普通 hub deploy，并验证 production bundle parity |
-| P2 | 注册 UI 预留但服务关闭 | User Center 正式开放或明确永久不支持 |
+| P2 | 注册 UI 预留但服务关闭 | User Center 正式开放或明确永久不支持；2026-12-01 起新同学改走论坛账号登录（源码已实现，待发布与实体验收） |
+| P2 | 论坛账号登录未做实体手机验收 | 随其发布的版本在选定门机完成 §3.3 补记所列各项 |
 
 ## 14. 后续变更
 

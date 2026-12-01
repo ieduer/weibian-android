@@ -53,6 +53,7 @@ import net.bdfz.weibian.update.UpdateState
 fun ProfileScreen(
     state: UiState,
     viewModel: WeibianViewModel,
+    onForumSignIn: () -> Unit,
     onOpenChapter: (Int) -> Unit,
     onReviewMistakes: () -> Unit,
 ) {
@@ -150,7 +151,35 @@ fun ProfileScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.height(12.dp))
-                        Button(onClick = { showLogin = true }) { Text("用希悦账号登录") }
+                        Button(
+                            onClick = onForumSignIn,
+                            enabled = !state.loginBusy && !state.forumSignInBusy,
+                        ) {
+                            Text(if (state.forumSignInBusy) "正在登录…" else "用论坛账号登录")
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "会打开浏览器完成登录，以前账号的学习记录可在那里接回。",
+                            fontSize = 12.sp,
+                            lineHeight = 19.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        state.forumSignInNotice?.let { notice ->
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                notice,
+                                fontSize = 13.sp,
+                                lineHeight = 20.sp,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                        Spacer(Modifier.height(2.dp))
+                        TextButton(
+                            onClick = { showLogin = true },
+                            enabled = !state.forumSignInBusy,
+                        ) {
+                            Text("已有账号？用账号密码登录")
+                        }
                     }
                     if (state.legacyImportPending) {
                         Spacer(Modifier.height(14.dp))
@@ -185,6 +214,8 @@ fun ProfileScreen(
                 }
             }
         }
+
+        item { NotebookExportCard(state, viewModel) }
 
         // ---- 段位与统计 ----
         item {
@@ -476,12 +507,12 @@ private fun LoginDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("登录") },
+        title = { Text("账号密码登录") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
-                    "使用希悦（Seiue）账号登录。账号体系由 my.bdfz.net 统一管理，" +
-                        "本应用不保存你的密码。",
+                    "供已有账号的同学使用（希悦账号与密码）；还没有账号请用论坛账号登录。" +
+                        "账号体系由 my.bdfz.net 统一管理，本应用不保存你的密码。",
                     fontSize = 12.sp,
                     lineHeight = 19.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -512,7 +543,7 @@ private fun LoginDialog(
         confirmButton = {
             Button(
                 onClick = { onLogin(username, password) },
-                enabled = !state.loginBusy,
+                enabled = !state.loginBusy && !state.forumSignInBusy,
             ) {
                 Text(if (state.loginBusy) "登录中…" else "登录")
             }

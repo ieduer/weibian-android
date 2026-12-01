@@ -1,5 +1,42 @@
 # Security review — v1.1.3 release addendum and v1.1.2 source freeze
 
+## 2026-12-01 change record — forum sign-in (source only, not reviewed, not released)
+
+This is a record of what changed, written by the change's author. It is not a
+review. The change touches two of the recheck triggers at the end of this
+document, identity and Android exported components, so this review must be
+repeated before a release carries it.
+
+- New exported component: `ForumSignInCallbackActivity`, one intent filter with
+  `android:autoVerify="true"`, `VIEW` + `DEFAULT` + `BROWSABLE`, and exactly
+  `https://my.bdfz.net/native/weibian/callback`. It forwards the link to
+  `MainActivity` and finishes; it holds no logic.
+- `MainActivity` (already exported as the launcher) now also acts on an
+  explicit intent with action
+  `net.bdfz.weibian.action.FORUM_SIGN_IN_CALLBACK`. Any app can send that
+  intent. Its link is used only if it is the exact callback address and carries
+  the `state` of the attempt stored on this device; otherwise nothing happens
+  and no request is made.
+- New dependency `androidx.browser:browser:1.10.0` (Custom Tabs). No WebView is
+  added. The App never sees the browser page, the forum password or any
+  browser cookie.
+- New local secret material: the pending attempt (`state`, PKCE verifier,
+  start time), AES-GCM encrypted with the existing Keystore key in
+  `weibian_secure_session`, which the backup rules already leave out. It is
+  removed on success, failure, cancel, expiry (10 minutes) and any other
+  successful sign-in.
+- New network call: `POST https://my.bdfz.net/api/session/native-exchange`,
+  fixed first-party origin, redirects not followed, reply capped at 64 KiB, no
+  retry. The returned token must be made of cookie-value characters only
+  before it is ever placed in a `Cookie` header, and the session is confirmed
+  through `/api/me` before it is stored.
+- Nothing logs the code, verifier, state or token; their holders redact
+  `toString()`; server error text is not displayed.
+- Not exercised on a device: App Link verification, the browser round trip,
+  the return after process death, and behaviour without a Custom Tab provider.
+
+Details and the server contract: `IDENTITY_ADR.md`, addendum of the same date.
+
 ## 2026-08-30 v1.1.3 release addendum
 
 v1.1.3 / code5 preserves canonical package `net.bdfz.weibian.direct`, the
