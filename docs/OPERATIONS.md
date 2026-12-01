@@ -1,4 +1,10 @@
-## Current v1.2.2 release preparation — 2026-12-01 UTC
+## Current accepted release — 2026-12-01 UTC
+
+Direct v1.2.2 / code8 (forum sign-in through the browser) is accepted; public pointers moved at 2026-12-01T23:36:27.839Z. See [the single release record](releases/v1.2.2.md) for exact source/artifacts, 0/1/5/100 and public readback, what was and was not checked on a phone, and rollback. Worker deployment `5f17f483-2034-4bb9-bdf6-1762e9e0d754`, version `6e49d749-6349-479e-8f3b-f98d54e3d4d7` at 100% from `2c736bb`; rollback version `74553d02-ea57-4388-85af-714b70c29ed6`.
+
+Owner instruction, 2026-12-01 (verbatim: “手機app改完不驗收，都直接發布”): device acceptance on a registered phone is no longer a release gate for this App. Publish the release-signed candidate after the automated checks and the registered release transaction, and record exactly which items were not verified on a device. Do not ask the owner to operate a phone for a release.
+
+## v1.2.2 release preparation — 2026-12-01 UTC (history)
 
 Signed Direct v1.2.2/code8 from `cd6dd07` is 2883521 bytes, SHA256 `0034fb1a758997233efdcecde5e3f62585203c52611fbb7fe3154d3f0273a84f`, using the existing signer (`a40f3956…41282`, the fingerprint listed for this package in `https://my.bdfz.net/.well-known/assetlinks.json`) and unchanged content `0b317074`. It adds sign-in with a forum account through the browser (User Center client `weibian-android`, App Link `https://my.bdfz.net/native/weibian/callback`); the password dialog stays for people who already have an account. Permissions are identical to 1.2.1; the manifest gains one activity, the App Link callback. Both channels' unit tests, lint and the release guard pass. Public pointers remain 1.2.1: nothing is uploaded until the exact candidate passes on a registered phone with the owner present for the forum sign-in (debug builds do not receive the App Link, and the agent does not type passwords).
 
