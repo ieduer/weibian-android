@@ -29,6 +29,30 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!--
+          论坛登录回跳。只认用户中心为本 App 登记的那一条 App Link，路径精确匹配，
+          不放宽成前缀或通配。这个 Activity 不显示也不判断：把链接转交 MainActivity
+          后立即结束，是否属于本机待完成的那次登录由 ViewModel 一处核对。
+        -->
+        <activity
+            android:name=".ForumSignInCallbackActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:noHistory="true">
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:host="my.bdfz.net"
+                    android:path="/native/weibian/callback"
+                    android:scheme="https" />
+            </intent-filter>
+        </activity>
     </application>
 
 </manifest>
