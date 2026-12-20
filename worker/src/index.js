@@ -94,7 +94,9 @@ async function handleAi(request, env) {
   if (length > MAX_AI_BODY_BYTES) {
     return json({ ok: false, error: 'ai-request-too-large', error_code: 'INVALID_REQUEST' }, { status: 413 });
   }
-  const taskType = String(request.headers.get('X-Task-Type') || 'generic').toLowerCase();
+  // Direct 1.2.2 sends native action names. Keep the gateway allowlist unchanged.
+  const action = String(request.headers.get('X-Task-Type') || 'generic').toLowerCase();
+  const taskType = action === 'explain' ? 'chat' : action === 'grading' ? 'feedback' : action;
   if (!AI_TASK_TYPES.has(taskType)) {
     return json({ ok: false, error: 'ai-task-type-invalid', error_code: 'INVALID_REQUEST' }, { status: 400 });
   }
