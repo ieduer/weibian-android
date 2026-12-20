@@ -1,3 +1,15 @@
+## 2026-12-20 08:07 UTC · Chapter dialogue candidate only
+
+Branch `codex/weibian-dialogue-20261220` from v1.2.2 cd6dd076. Existing distribution stays unchanged.
+Questions and exam answers retain the full draft. Successful turns are scoped to the open chapter and session.
+New conversation clears prior turns. Oversize requests fail visibly before transmission at the 128 KiB encoded body limit.
+Reopening an exam shows the original saved answer alongside its feedback.
+Direct and Play debug builds, lint and 213 tests each passed (21 lint warnings each). Android 35 Direct debug
+guest flow against the service recalled the first question's trailing label, then retained the complete 1,631-character
+answer and 526-character feedback after a debug update. No signed release, Play device test or physical IN2020
+upgrade acceptance. Require normal release gates before promotion. CF evidence xue-native-20261220/REPORT.md.
+Earlier entries below are historical for this change.
+
 ## Current v1.2.1 release preparation — 2026-10-08 UTC
 
 Signed Direct v1.2.1/code7 from2754fe8 is2864838 bytes, SHA2566d4e9b3326ecf362599f3d78f8b4ba2178ae9d085a93ec7812a2cbc6601aa9fd, using the existing signer and unchanged content0b317074. The owner explicitly waived this exact candidate’s IN2020 physical acceptance in the current task; no physical test is claimed. Public pointers remain1.2.0 until the registered transaction passes. Landingcc465135 changes only the immutable APK URL. The inactive-event guard adopts that exact landing file and only LearningRepository.kt from2754fe8, whose reviewed addition performs a read-only selected-partition export with owner checks before and after the read. Historical nine-path scope, identity/sync/schema anchors and inactive/unmapped/unscored event policy remain unchanged. Evidence and full goal: CF serial31/GOAL_CURRENT.md and notebook/NATIVE_PHYSICAL_WAIVER_RESUMED.json. Earlier sections below are historical.

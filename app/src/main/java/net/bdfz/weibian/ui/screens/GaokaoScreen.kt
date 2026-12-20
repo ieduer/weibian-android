@@ -134,7 +134,7 @@ fun GaokaoDetailScreen(
     val uriHandler = LocalUriHandler.current
     val attempts by viewModel.observeGaokao(gaokaoId)
         .collectAsStateWithLifecycle(initialValue = emptyList())
-    val drafts = remember(gaokaoId) { mutableStateMapOf<String, String>() }
+    val drafts = remember(gaokaoId, state.session) { mutableStateMapOf<String, String>() }
 
     Scaffold(
         topBar = {
@@ -226,7 +226,7 @@ fun GaokaoDetailScreen(
                         Spacer(Modifier.height(12.dp))
                         OutlinedTextField(
                             value = drafts[question.id].orEmpty(),
-                            onValueChange = { drafts[question.id] = it.take(1500) },
+                            onValueChange = { drafts[question.id] = it },
                             modifier = Modifier.fillMaxWidth(),
                             placeholder = { Text("在此作答…") },
                             minLines = 4,
@@ -246,6 +246,14 @@ fun GaokaoDetailScreen(
 
                         graded?.let { attempt ->
                             Spacer(Modifier.height(14.dp))
+                            if (attempt.answerText.isNotBlank() && attempt.answerText != drafts[question.id]) {
+                                SectionHeader("本次批改的原答", null)
+                                Spacer(Modifier.height(8.dp))
+                                SelectionContainer {
+                                    Text(attempt.answerText, style = AnnotationTextStyle)
+                                }
+                                Spacer(Modifier.height(14.dp))
+                            }
                             SectionHeader(
                                 "批改",
                                 attempt.score?.let { "$it/${attempt.maxScore ?: "?"}" },

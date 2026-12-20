@@ -36,6 +36,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.CancellationException
+import net.bdfz.weibian.domain.ChapterTurn
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.lazy.items
@@ -88,9 +90,10 @@ fun ChapterScreen(
     var selectedGloss by remember { mutableStateOf<Gloss?>(null) }
     var noteDraft by remember(chapterId) { mutableStateOf(progress?.note.orEmpty()) }
     var showNote by remember(chapterId) { mutableStateOf(false) }
-    var askDraft by remember(chapterId) { mutableStateOf("") }
-    var aiAnswer by remember(chapterId) { mutableStateOf("") }
-    var aiBusy by remember(chapterId) { mutableStateOf(false) }
+    var askDraft by remember(chapterId, state.session) { mutableStateOf("") }
+    var turns by remember(chapterId, state.session) { mutableStateOf(emptyList<ChapterTurn>()) }
+    var askError by remember(chapterId, state.session) { mutableStateOf("") }
+    var aiBusy by remember(chapterId, state.session) { mutableStateOf(false) }
 
     LaunchedEffect(chapterId) { viewModel.openChapter(chapterId) }
 
@@ -269,10 +272,22 @@ fun ChapterScreen(
                 PaperCard {
                     Column(Modifier.padding(18.dp)) {
                         SectionHeader("问先生")
+                        turns.forEach { turn ->
+                            Spacer(Modifier.height(12.dp))
+                            SelectionContainer { Text("我：${turn.question}") }
+                            Spacer(Modifier.height(6.dp))
+                            SelectionContainer { Text(turn.answer, style = AnnotationTextStyle) }
+                        }
+                        if (turns.isNotEmpty()) {
+                            Button(onClick = { turns = emptyList(); askError = "" }, enabled = !aiBusy) {
+                                Text("新开对话")
+                            }
+                        }
                         Spacer(Modifier.height(10.dp))
                         OutlinedTextField(
                             value = askDraft,
-                            onValueChange = { askDraft = it.take(200) },
+                            onValueChange = { askDraft = it },
+                            enabled = !aiBusy,
                             modifier = Modifier.fillMaxWidth(),
                             placeholder = { Text("这一章哪里不明白？") },
                             minLines = 2,
@@ -281,20 +296,32 @@ fun ChapterScreen(
                         Button(
                             onClick = {
                                 if (askDraft.isBlank() || aiBusy) return@Button
+                                val question = askDraft
+                                val previous = turns
                                 aiBusy = true
+                                askError = ""
                                 scope.launch {
-                                    aiAnswer = viewModel.explain(chapterId, askDraft)
-                                    aiBusy = false
+                                    try {
+                                        val reply = viewModel.explain(chapterId, question, previous)
+                                        turns = previous + reply
+                                        askDraft = ""
+                                    } catch (error: CancellationException) {
+                                        throw error
+                                    } catch (error: Exception) {
+                                        askError = "讲解暂不可用：${error.message ?: "网络异常"}。问题已保留。"
+                                    } finally {
+                                        aiBusy = false
+                                    }
                                 }
                             },
                             enabled = askDraft.isNotBlank() && !aiBusy,
                         ) {
                             Text(if (aiBusy) "正在作答…" else "请教")
                         }
-                        if (aiAnswer.isNotBlank()) {
+                        if (askError.isNotBlank()) {
                             Spacer(Modifier.height(12.dp))
                             SelectionContainer {
-                                Text(aiAnswer, style = AnnotationTextStyle)
+                                Text(askError, style = AnnotationTextStyle)
                             }
                         }
                     }

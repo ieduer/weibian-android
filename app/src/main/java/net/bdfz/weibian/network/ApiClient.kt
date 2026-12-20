@@ -23,6 +23,15 @@ import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 
+// Match the production proxy limit after escaping and UTF-8 encoding.
+internal fun aiBody(prompt: String): String {
+    val body = JSONObject().put("prompt", prompt).toString()
+    if (body.toByteArray(Charsets.UTF_8).size > 128 * 1024) {
+        throw ApiException("内容超过 128 KiB，未发送。请缩短内容或新开对话。")
+    }
+    return body
+}
+
 class ApiException(message: String, val status: Int = 0) : IOException(message)
 
 class FeedbackPayloadException(message: String) : IllegalArgumentException(message)
@@ -365,14 +374,14 @@ class ApiClient(
         val request = Request.Builder()
             .url(aiGatewayUrl.trimEnd('/') + "/api/ai")
             .header("X-Task-Type", taskType)
-            .post(JSONObject().put("prompt", prompt).toString().toRequestBody(JSON))
+            .post(aiBody(prompt).toRequestBody(JSON))
             .build()
         val payload = executeJson(request).payload
         // 网关历史上有过 answer 在顶层与在 data 下两种形态，两种都认。
         val answer = payload.optString("answer").ifBlank {
             payload.optJSONObject("data")?.optString("answer").orEmpty()
         }.ifBlank { throw ApiException("AI 网关没有返回内容。") }
-        return stripMarkdown(answer)
+        return stripMarkdown(answer).ifBlank { throw ApiException("没有可显示的回答。") }
     }
 
     /**

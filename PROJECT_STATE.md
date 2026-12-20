@@ -1,3 +1,15 @@
+## 2026-12-20 08:07 UTC · Chapter dialogue candidate only
+
+Branch `codex/weibian-dialogue-20261220` from v1.2.2 cd6dd076. Existing distribution stays unchanged.
+Questions and exam answers retain the full draft. Successful turns are scoped to the open chapter and session.
+New conversation clears prior turns. Oversize requests fail visibly before transmission at the 128 KiB encoded body limit.
+Reopening an exam shows the original saved answer alongside its feedback.
+Direct and Play debug builds, lint and 213 tests each passed (21 lint warnings each). Android 35 Direct debug
+guest flow against the service recalled the first question's trailing label, then retained the complete 1,631-character
+answer and 526-character feedback after a debug update. No signed release, Play device test or physical IN2020
+upgrade acceptance. Require normal release gates before promotion. CF evidence xue-native-20261220/REPORT.md.
+Earlier entries below are historical for this change.
+
 ## Current notebook export candidate — 2026-10-07T23:48:37.000292+00:00
 
 [Native export](docs/NOTEBOOK_EXPORT.md) adds explicit current-account/guest/legacy personal-copy export, complete preview and Android document write/readback. Both channels pass167 unit tests each, zero lint errors and debug assembly; all541 IDs from each actual native serializer output roundtrip through the merged importer. Public accepted v1.2.0/code6 and content0b317074 remain unchanged. Candidate v1.2.1/code7 is not signed or deployed; IN2020 is disconnected, with a user connection request pending. No model or data write; existing accepted records below are retained history.

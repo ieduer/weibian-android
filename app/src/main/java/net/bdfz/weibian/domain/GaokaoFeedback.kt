@@ -10,10 +10,10 @@ fun gaokaoFeedbackPrompt(item: GaokaoItem, question: GaokaoQuestion, answer: Str
     if (maximum == null) appendLine("本小问配分未核定，只给评语，不得给数字得分、分母或推测满分。")
     else appendLine("给出学习参考得分 X/$maximum 分，并说明依据；这不是正式考试成绩。")
     item.sourceReview?.let { appendLine("【来源核对范围】${it.note}") }
-    appendLine("【材料】${item.displayMaterial.take(1500)}")
+    appendLine("【材料】${item.displayMaterial}")
     appendLine("【题目】${question.prompt}")
     val reference = question.displayAnswer.ifBlank { item.referenceAnswer.ifBlank { item.modelAnswer } }
-    if (reference.isNotBlank()) appendLine("【参考答案】${reference.take(1200)}")
+    if (reference.isNotBlank()) appendLine("【参考答案】$reference")
     appendLine("【学生作答】$answer")
 }
 

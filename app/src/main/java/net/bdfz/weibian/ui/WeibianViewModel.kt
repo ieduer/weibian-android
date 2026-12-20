@@ -40,6 +40,8 @@ import net.bdfz.weibian.domain.LearningEngine
 import net.bdfz.weibian.domain.LearningTask
 import net.bdfz.weibian.domain.Merit
 import net.bdfz.weibian.domain.OverallProgress
+import net.bdfz.weibian.domain.ChapterTurn
+import net.bdfz.weibian.domain.chapterPrompt
 import net.bdfz.weibian.domain.gaokaoFeedbackPrompt
 import net.bdfz.weibian.domain.gaokaoFeedbackScore
 import net.bdfz.weibian.network.ApiClient
@@ -723,23 +725,14 @@ class WeibianViewModel(app: Application) : AndroidViewModel(app) {
         }
 
     /** 章句求解：让 AI 讲解难句，同样走统一网关。 */
-    suspend fun explain(chapterId: Int, question: String): String {
-        val bundle = _state.value.bundle ?: return "内容尚未就绪。"
-        val chapter = bundle.chapter(chapterId) ?: return "找不到该章。"
-        val prompt = buildString {
-            appendLine("你是一位讲《论语》的老师，面对中学生。请用简体现代白话解答，不要用文言，分点作答，简洁准确。")
-            appendLine("直接输出纯文本，不要使用 Markdown 记号（不要 **加粗**、# 标题、* 列表符、``` 代码块）。")
-            appendLine("【原文】${chapter.plainOriginal}")
-            appendLine("【杨伯峻译文】${chapter.translation}")
-            if (chapter.annotations.isNotEmpty()) {
-                appendLine("【注释】" + chapter.annotations.joinToString("；") { "${it.term}：${it.gloss}" }.take(1200))
-            }
-            appendLine("【学生的问题】$question")
+    suspend fun explain(chapterId: Int, question: String, history: List<ChapterTurn>): ChapterTurn {
+        val owner = accountGeneration.snapshot()
+        val chapter = checkNotNull(_state.value.bundle?.chapter(chapterId)) { "内容尚未就绪。" }
+        val answer = withContext(Dispatchers.IO) {
+            api.ask(chapterPrompt(chapter, history, question), taskType = "explain")
         }
-        return withContext(Dispatchers.IO) {
-            runCatching { api.ask(prompt, taskType = "explain") }
-                .getOrElse { "讲解暂不可用：${it.message ?: "网络异常"}" }
-        }
+        check(accountGeneration.isCurrent(owner)) { "账号已切换。" }
+        return ChapterTurn(question, answer)
     }
 
     // -----------------------------------------------------------------------
