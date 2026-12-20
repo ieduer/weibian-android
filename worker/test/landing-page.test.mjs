@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import worker from '../src/index.js';
 
-test('production landing download points to the immutable v1.2.2 APK', async () => {
+test('production landing download points to the immutable v1.2.3 APK', async () => {
   const response = await worker.fetch(
     new Request('https://weibian.bdfz.net/'),
     {
@@ -20,7 +20,7 @@ test('production landing download points to the immutable v1.2.2 APK', async () 
 
   assert.equal(
     downloadHref,
-    'https://img.bdfz.net/apps/weibian-android/releases/v1.2.2/0034fb1a/weibian-1.2.2.apk',
+    'https://img.bdfz.net/apps/weibian-android/releases/v1.2.3/3e606fbc/weibian-1.2.3.apk',
   );
 });
 

@@ -692,7 +692,7 @@ export function rankingEventErrorStatus(error) {
 }
 
 const APK_LATEST =
-  'https://img.bdfz.net/apps/weibian-android/releases/v1.2.2/0034fb1a/weibian-1.2.2.apk';
+  'https://img.bdfz.net/apps/weibian-android/releases/v1.2.3/3e606fbc/weibian-1.2.3.apk';
 
 function landingPage(counts) {
   const stat = (value, label) =>
