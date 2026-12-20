@@ -5,6 +5,9 @@ import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import androidx.core.content.edit
+import net.bdfz.weibian.auth.PendingSignIn
+import net.bdfz.weibian.auth.PendingSignInStore
 import org.json.JSONObject
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -25,25 +28,18 @@ data class AppSession(
  * 会话 Cookie 等同于用户身份，绝不明文落盘：密钥由 AndroidKeyStore 持有并且
  * 不可导出，App 只拿到句柄。解密失败一律清空重登，不做降级读取——
  * 一个读不出来的会话，最坏的处理方式是猜。
+ *
+ * 论坛登录的待完成尝试（state、PKCE verifier、开始时间）用同一把密钥加密后
+ * 存在同一个偏好文件里：它同样不进备份，进程在浏览器前台期间被回收也还在。
  */
-class SecureSessionStore(context: Context) {
+class SecureSessionStore(context: Context) : PendingSignInStore {
     private val prefs = context.applicationContext
         .getSharedPreferences("weibian_secure_session", Context.MODE_PRIVATE)
 
     fun read(): AppSession? = synchronized(SESSION_LOCK) {
         val encoded = prefs.getString(KEY_SESSION, null) ?: return@synchronized null
         runCatching {
-            val bytes = Base64.decode(encoded, Base64.NO_WRAP)
-            require(bytes.size > IV_SIZE)
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(
-                Cipher.DECRYPT_MODE,
-                secretKey(),
-                GCMParameterSpec(TAG_SIZE_BITS, bytes.copyOfRange(0, IV_SIZE)),
-            )
-            val json = JSONObject(
-                String(cipher.doFinal(bytes.copyOfRange(IV_SIZE, bytes.size)), Charsets.UTF_8),
-            )
+            val json = JSONObject(decrypt(encoded))
             AppSession(
                 slug = json.getString("slug"),
                 displayName = json.optString("displayName", json.getString("slug")),
@@ -61,12 +57,8 @@ class SecureSessionStore(context: Context) {
             .put("displayName", session.displayName)
             .put("cookie", session.cookie)
             .toString()
-            .toByteArray(Charsets.UTF_8)
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, secretKey())
-        val encrypted = cipher.doFinal(clearText)
         prefs.edit()
-            .putString(KEY_SESSION, Base64.encodeToString(cipher.iv + encrypted, Base64.NO_WRAP))
+            .putString(KEY_SESSION, encrypt(clearText))
             .apply()
     }
 
@@ -91,6 +83,49 @@ class SecureSessionStore(context: Context) {
 
     private fun clearLocked() {
         prefs.edit().remove(KEY_SESSION).apply()
+    }
+
+    override fun readPendingSignIn(): PendingSignIn? = synchronized(SESSION_LOCK) {
+        val encoded = prefs.getString(KEY_PENDING_SIGN_IN, null) ?: return@synchronized null
+        val pending = runCatching { PendingSignIn.fromJsonOrNull(decrypt(encoded)) }.getOrNull()
+        // 解不开或格式不对的尝试同样不猜：丢掉，让用户重新点一次登录。
+        if (pending == null) clearPendingLocked()
+        pending
+    }
+
+    /** 同步落盘（commit）：接下来就要打开浏览器，本进程未必能活到它回来。 */
+    override fun writePendingSignIn(pending: PendingSignIn): Unit = synchronized(SESSION_LOCK) {
+        val saved = prefs.edit()
+            .putString(KEY_PENDING_SIGN_IN, encrypt(pending.toJson()))
+            .commit()
+        check(saved) { "Pending sign-in could not be saved." }
+    }
+
+    override fun clearPendingSignIn(): Unit = synchronized(SESSION_LOCK) {
+        clearPendingLocked()
+    }
+
+    private fun clearPendingLocked() {
+        prefs.edit { remove(KEY_PENDING_SIGN_IN) }
+    }
+
+    private fun encrypt(clearText: String): String {
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, secretKey())
+        val encrypted = cipher.doFinal(clearText.toByteArray(Charsets.UTF_8))
+        return Base64.encodeToString(cipher.iv + encrypted, Base64.NO_WRAP)
+    }
+
+    private fun decrypt(encoded: String): String {
+        val bytes = Base64.decode(encoded, Base64.NO_WRAP)
+        require(bytes.size > IV_SIZE)
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(
+            Cipher.DECRYPT_MODE,
+            secretKey(),
+            GCMParameterSpec(TAG_SIZE_BITS, bytes.copyOfRange(0, IV_SIZE)),
+        )
+        return String(cipher.doFinal(bytes.copyOfRange(IV_SIZE, bytes.size)), Charsets.UTF_8)
     }
 
     private fun secretKey(): SecretKey {
@@ -121,6 +156,7 @@ class SecureSessionStore(context: Context) {
         const val ANDROID_KEYSTORE = "AndroidKeyStore"
         const val KEY_ALIAS = "weibian_session_key"
         const val KEY_SESSION = "session"
+        const val KEY_PENDING_SIGN_IN = "pending_forum_sign_in"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
         const val IV_SIZE = 12
         const val TAG_SIZE_BITS = 128

@@ -56,6 +56,11 @@ lineage，Android 只能保留一个安装项。区别只有更新传输：
 - `ProgressPayloadTest` —— 锁定 outbox schema、mutation id 与客户端来源字段。
 - `FeedbackReceiptTest` —— 只有明确 stored、合法 UUID 与 Telegram 状态的响应
   才能显示为反馈回执。
+- `ForumSignInTest` / `ForumSignInExchangeTest` / `ForumSignInStateTest` ——
+  锁定论坛账号登录：RFC 7636 附录 B 向量、授权地址、回跳地址与参数的精确匹配、
+  `state` 不符即静默忽略、十分钟过期、一次性认领；换取会话的请求体与请求头、
+  不跟随重定向、只认 HTTP 200 的精确形状、随后必经 `/api/me` 确认，以及各种失败的提示文案。
+  （上面的「52 项、九组」早于后来新增的测试；实际数目以测试报告为准。）
 
 内容出问题，`ContentBundleTest` 就该红。这是内容管线的回归网。
 

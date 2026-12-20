@@ -35,8 +35,9 @@ domain/        纯 Kotlin，无 Android 依赖，可直接单测
 
 data/          Room 实体 / DAO / LearningRepository（唯一写入口）
 content/       ContentBundle（内存索引）+ ContentStore（三槽发布）+ ContentDelta
-network/       ApiClient（用户中心 / 内容接口 / AI 网关）
-security/      SecureSessionStore（AES-GCM + AndroidKeyStore）
+network/       ApiClient（用户中心 / 内容接口 / AI 网关）、ForumSignInExchange（论坛登录换取会话）
+auth/          ForumSignIn（论坛登录的尝试、PKCE、回跳核对；纯 Kotlin，可直接单测）
+security/      SecureSessionStore（AES-GCM + AndroidKeyStore；会话与待完成的登录尝试）
 sync/          ProgressSyncWorker（WorkManager 周期同步）
 update/        AppUpdateManager（bdfz-android-update-v1）
 ```
@@ -111,6 +112,19 @@ CF/gks/data/papers/*chinese*.json             ──┘        ↓
 - 密码只在登录请求里出现一次，之后只持有会话 Cookie；
 - 会话 Cookie 经 **AES-GCM 加密**存放，密钥在 AndroidKeyStore 中不可导出；
 - 解密失败一律清空重登，不做降级读取。
+
+登录有两条路，登录之后完全相同（`/api/me` 确认 → 加密存会话 → 切换本机分区 → 同步）：
+
+1. **论坛账号登录（主入口）**：在系统浏览器（Custom Tab）里完成，不是 WebView，
+   App 读不到页面与 Cookie。每次尝试生成新的 `state` 与 PKCE verifier，
+   先加密落盘再打开浏览器；浏览器经 App Link
+   `https://my.bdfz.net/native/weibian/callback` 回到 App，核对 `state` 后用一次性
+   代码向 `/api/session/native-exchange` 换取会话。不属于本机待完成尝试的回跳
+   一律静默忽略，也不会发往服务器；代码至多发送一次，不重试。
+2. **账号密码登录（次入口）**：供已有账号的同学使用。2026-12-01 起用户中心不再因
+   第一次希悦密码登录而建立账号。
+
+契约、条件与边界见 [IDENTITY_ADR.md](IDENTITY_ADR.md) 的 2026-12-01 补记。
 
 同步是**离线优先**的单向管道：
 

@@ -1,5 +1,9 @@
 # 韦编 · 论语译注
 
+Current accepted Direct release: **v1.2.0 / versionCode 6**. [Download and release evidence](docs/releases/v1.2.0.md) · [GitHub Release](https://github.com/ieduer/weibian-android/releases/tag/v1.2.0). Physical-device acceptance was explicitly waived by the owner and was not performed.
+
+The older release and device records below are retained history; the current release record above controls source, content and rollback.
+
 > 韦编三绝 —— 孔子读《易》，编简的皮绳断了三次。
 > 这个 App 的目标只有一个：让一个人真正读完、读懂、记住、并能运用《论语》全部 **512 章**。
 
@@ -169,7 +173,7 @@ weibian.bdfz.net 热更新  ┘             daily_stats / gaokao_attempts
 | [MAINTENANCE_MANUAL.md](docs/MAINTENANCE_MANUAL.md) | 运维手册与故障排查（登录／同步／更新／迁移） |
 | [VERIFICATION_STANDARD.md](docs/VERIFICATION_STANDARD.md) | 八点核查标准（本机强制） |
 | [SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md) | v1.1.3 发布安全补充与 v1.1.2／code 4 source-freeze 历史审查 |
-| [IDENTITY_ADR.md](docs/IDENTITY_ADR.md) | Direct 渠道身份流程决策 |
+| [IDENTITY_ADR.md](docs/IDENTITY_ADR.md) | Direct 渠道身份流程决策；2026-12-01 补记论坛账号登录 |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | 贡献流程与代码约定 |
 | [art/README.md](art/README.md) | 美术资产体系与授权 |
 
@@ -190,8 +194,12 @@ weibian.bdfz.net 热更新  ┘             daily_stats / gaokao_attempts
 
 诚实记录，不藏着：
 
-1. **注册**：用户中心已在服务端关闭注册（`registration-disabled`），且运维标准禁止项目自建用户表。
-   因此 App 只提供**希悦账号登录**与**完整离线游客学习**；注册界面预留，服务端一旦开放即可用。
+1. **账号**：账号由用户中心（`my.bdfz.net`）统一管理，运维标准禁止项目自建用户表、
+   注册或找回流程。2026-12-01 起，用户中心不再因为第一次用希悦密码登录而建立账号：
+   新同学用**论坛账号登录**（App 打开系统浏览器完成，以前账号的学习记录可在那里接回），
+   已有账号的同学仍可用账号密码登录；不登录也能**完整离线学习**。论坛登录已在源码实现，
+   尚未随正式版本发布，也尚未做实体手机验收，见
+   [IDENTITY_ADR.md](docs/IDENTITY_ADR.md) 的 2026-12-01 补记。
 2. **上游语料缺注**：雍也 6.7、6.26 两章正文有注释标记但上游 `dialogues.json` 缺对应注释条目。
    这两处标记按纯文本渲染，不给点了没反应的目标。
 3. **真题覆盖**：北京卷设《论语》大题的年份只有 6 年（其余年份考《红楼梦》），已全部收录，不是遗漏。
