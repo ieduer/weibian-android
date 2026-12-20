@@ -1,3 +1,13 @@
+## 2026-12-20 08:44 UTC · Direct 1.2.3 release candidate
+
+Android code 9 from 6429ecf retains the existing package, signing key and published content.
+Landing 0f7ebbe changes only the download URL relative to the accepted 4fb5449 Worker.
+The inactive-event guard pins the reviewed AI client to 2fd583f and the landing to 0f7ebbe.
+The owner explicitly waived physical acceptance for this release. No device test claimed.
+Use the managed Direct transaction and the CF xue-revalidate-20261220 release-123 evidence for
+effective status, staged rollout and rollback. Play distribution remains inactive.
+Earlier preparation notes below are historical.
+
 ## 2026-12-20 08:07 UTC · Chapter dialogue candidate only
 
 Branch `codex/weibian-dialogue-20261220` from v1.2.2 cd6dd076. Existing distribution stays unchanged.

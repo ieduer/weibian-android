@@ -8,8 +8,9 @@ import { fileURLToPath } from 'node:url';
 export const anchors = Object.freeze({
   candidate: '98590b1deb3e5bc0fffd4590cb1d2c41c32828c4',
   runtime: '921d36811c82c97254d07a050c32b9fc1850433a',
-  landing: '55d3f801c5ca6dcfbee100d163cbe24a953df79a',
+  landing: '0f7ebbef30ff63f93e6d0df008ea4323e62d8fd6',
   androidCi: 'f8fd08ba06d44606295978f5789535cd08715ed8',
+  dialogue: '2fd583fb44c572cf4260bf282f7d6db9db7cde5d',
   notebookExport: '2754fe89efc69e5ef7fb1746711e54f155f070cf',
 });
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -46,7 +47,8 @@ export function loadSnapshot(repo = root) {
     expected.set(path, blob(path === '.github/workflows/verify.yml'
       ? anchors.androidCi : path === 'worker/src/index.js'
         ? anchors.landing : path === 'app/src/main/java/net/bdfz/weibian/data/LearningRepository.kt'
-          ? anchors.notebookExport : anchors.runtime, path));
+          ? anchors.notebookExport : path === 'app/src/main/java/net/bdfz/weibian/network/ApiClient.kt'
+            ? anchors.dialogue : anchors.runtime, path));
   }
   const migrationPaths = paths('ls-tree', '-r', '--name-only', '-z', anchors.runtime)
     .filter(migrationPath);
