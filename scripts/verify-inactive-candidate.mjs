@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 export const anchors = Object.freeze({
   candidate: '98590b1deb3e5bc0fffd4590cb1d2c41c32828c4',
   runtime: '921d36811c82c97254d07a050c32b9fc1850433a',
-  landing: 'cc465135c0a9044a31ab6e087409c6e82a5d419b',
+  landing: '55d3f801c5ca6dcfbee100d163cbe24a953df79a',
   androidCi: 'f8fd08ba06d44606295978f5789535cd08715ed8',
   notebookExport: '2754fe89efc69e5ef7fb1746711e54f155f070cf',
 });

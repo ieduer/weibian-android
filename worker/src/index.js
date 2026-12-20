@@ -94,7 +94,9 @@ async function handleAi(request, env) {
   if (length > MAX_AI_BODY_BYTES) {
     return json({ ok: false, error: 'ai-request-too-large', error_code: 'INVALID_REQUEST' }, { status: 413 });
   }
-  const taskType = String(request.headers.get('X-Task-Type') || 'generic').toLowerCase();
+  // Direct 1.2.2 sends native action names. Keep the gateway allowlist unchanged.
+  const action = String(request.headers.get('X-Task-Type') || 'generic').toLowerCase();
+  const taskType = action === 'explain' ? 'chat' : action === 'grading' ? 'feedback' : action;
   if (!AI_TASK_TYPES.has(taskType)) {
     return json({ ok: false, error: 'ai-task-type-invalid', error_code: 'INVALID_REQUEST' }, { status: 400 });
   }
@@ -690,7 +692,7 @@ export function rankingEventErrorStatus(error) {
 }
 
 const APK_LATEST =
-  'https://img.bdfz.net/apps/weibian-android/releases/v1.2.1/6d4e9b33/weibian-1.2.1.apk';
+  'https://img.bdfz.net/apps/weibian-android/releases/v1.2.2/0034fb1a/weibian-1.2.2.apk';
 
 function landingPage(counts) {
   const stat = (value, label) =>
@@ -746,7 +748,7 @@ code{font-size:12.5px;background:var(--card);border:1px solid var(--line);
 <li>北京卷《论语》历年真题，作答后由 AI 按阅卷标准批改</li>
 <li>掌握度分读、练、复习三段计分 —— 一路划到底拿不到掌握</li>
 <li>段位取《论语》本文：童蒙 → 志学 → 束脩 → 升堂 → 入室 → 博文 → 约礼 → 不惑 → 从心</li>
-<li>完全离线可用；登录希悦账号后进度多端同步</li>
+<li>完全离线可用；用论坛账号登录后进度多端同步</li>
 </ul>
 <a class="dl" href="${APK_LATEST}">下载 Android 安装包</a>
 <p class="note">
