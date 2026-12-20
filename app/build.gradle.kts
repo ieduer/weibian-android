@@ -28,8 +28,8 @@ android {
         applicationId = "net.bdfz.weibian.direct"
         minSdk = 23
         targetSdk = 37
-        versionCode = 8
-        versionName = "1.2.2"
+        versionCode = 9
+        versionName = "1.2.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
