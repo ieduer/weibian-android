@@ -735,7 +735,7 @@ a.dl{display:inline-block;background:var(--red);color:#FFF8F2;text-decoration:no
  border-top:1px solid var(--line)}
 code{font-size:12.5px;background:var(--card);border:1px solid var(--line);
  border-radius:5px;padding:1px 6px}
-</style></head><body><div class="wrap">
+</style><script defer charset="utf-8" src="https://my.bdfz.net/learning-language.v1.js"></script></head><body><div class="wrap">
 <h1>韦编 · 论语译注</h1>
 <p class="sub">Android 原生学习应用</p>
 <p class="q">韦编三绝 —— 孔子读《易》，编简的皮绳断了三次。<br>
