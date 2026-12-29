@@ -28,7 +28,6 @@
 import {
   ANSWER_EVENT_SCHEMA,
   beijingDayKey,
-  buildAuthoredTaskIndex,
   MAX_AUTHORED_TASKS,
   MAX_EVENT_BODY_BYTES,
   parseAnswerEventBatch,
@@ -74,8 +73,8 @@ function json(body, init = {}) {
   });
 }
 
-async function readAsset(env, path) {
-  const response = await env.ASSETS.fetch(new URL(path, 'https://weibian.bdfz.net'));
+async function readAsset(env, path, options) {
+  const response = await env.ASSETS.fetch(new URL(path, 'https://weibian.bdfz.net'), options);
   if (!response.ok) return null;
   return response;
 }
@@ -694,6 +693,29 @@ export function rankingEventErrorStatus(error) {
 const APK_LATEST =
   'https://img.bdfz.net/apps/weibian-android/releases/v1.2.3/3e606fbc/weibian-1.2.3.apk';
 
+async function landingCounts(env) {
+  // A slow optional summary must not keep the download link off screen.
+  const controller = new AbortController();
+  let timer;
+  try {
+    const deadline = new Promise(resolve => {
+      timer = setTimeout(() => {
+        controller.abort();
+        resolve(null);
+      }, 2000);
+    });
+    const summary = readAsset(env, '/manifest.json', { signal: controller.signal })
+      .then(manifest => manifest && !controller.signal.aborted ? manifest.json() : null);
+    const values = (await Promise.race([summary, deadline]))?.counts;
+    return values && ['chapters', 'annotations', 'bank', 'gaokaoQuestions']
+      .every(key => Number.isSafeInteger(values[key]) && values[key] >= 0) ? values : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function landingPage(counts) {
   const stat = (value, label) =>
     `<div class="s"><b>${value}</b><span>${label}</span></div>`;
@@ -702,7 +724,7 @@ function landingPage(counts) {
       stat(counts.annotations, '条注释') +
       stat(counts.bank, '道精编题') +
       stat(counts.gaokaoQuestions, '道高考真题')
-    : '';
+    : '<span>内容统计暂不可用，仍可下载安装包。</span>';
   return `<!doctype html><html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>韦编 · 论语译注</title>
@@ -735,7 +757,7 @@ a.dl{display:inline-block;background:var(--red);color:#FFF8F2;text-decoration:no
  border-top:1px solid var(--line)}
 code{font-size:12.5px;background:var(--card);border:1px solid var(--line);
  border-radius:5px;padding:1px 6px}
-</style><script defer charset="utf-8" src="https://my.bdfz.net/learning-language.v1.js"></script></head><body><div class="wrap">
+</style><script defer charset="utf-8" src="https://my.bdfz.net/learning-language.v1.js"></script></head><body><main class="wrap">
 <h1>韦编 · 论语译注</h1>
 <p class="sub">Android 原生学习应用</p>
 <p class="q">韦编三绝 —— 孔子读《易》，编简的皮绳断了三次。<br>
@@ -756,7 +778,7 @@ code{font-size:12.5px;background:var(--card);border:1px solid var(--line);
 <code>/api/health</code><br>
 《论语》原文属公有领域；译文与注释出自杨伯峻《论语译注》（中华书局），本项目已取得公开发布授权。
 </p>
-</div></body></html>`;
+</main></body></html>`;
 }
 
 export default {
@@ -937,12 +959,11 @@ export default {
       case '/': {
         // 本项目没有网页版，weibian.bdfz.net 就是它对外唯一的门面。
         // 给一个能读、能下载的落地页，而不是把 JSON 甩给人看。
-        const manifest = await readAsset(env, '/manifest.json');
-        const counts = manifest ? (await manifest.json()).counts : null;
+        const counts = await landingCounts(env);
         return new Response(landingPage(counts), {
           headers: {
             'Content-Type': 'text/html; charset=utf-8',
-            'Cache-Control': 'public, max-age=600',
+            'Cache-Control': counts ? 'public, max-age=600' : 'no-store',
           },
         });
       }
